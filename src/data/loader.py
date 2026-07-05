@@ -25,6 +25,7 @@ class DataRequirement:
     optional_cols: List[str] = field(default_factory=list)
     description: str = ""
     example_format: str = ""
+    column_aliases: Dict[str, List[str]] = field(default_factory=dict)
 
 
 # ── Column specs for each analysis type ──────────────────────
@@ -63,6 +64,12 @@ FEEDBACK_REQUIREMENTS = DataRequirement(
         '"Too slow, keeps crashing",pre,2\n'
         '"Decent experience overall",pre,3'
     ),
+    column_aliases={
+        "text": ["Tweet Text", "review", "feedback", "comment", "message", "content"],
+        "period": ["phase", "experiment_period", "cohort_period"],
+        "date": ["Tweet Created At", "created_at", "created date"],
+        "user_id": ["Username", "Author Username", "user", "author"],
+    },
 )
 
 PRIVACY_REQUIREMENTS = DataRequirement(
@@ -75,6 +82,45 @@ PRIVACY_REQUIREMENTS = DataRequirement(
         "1,returning,0,0.00"
     ),
 )
+
+
+def _normalize_column_name(column: str) -> str:
+    return " ".join(column.strip().lower().replace("_", " ").split())
+
+
+def apply_column_aliases(
+    df: pd.DataFrame,
+    requirement: DataRequirement,
+) -> pd.DataFrame:
+    """
+    Rename supported upload aliases to the required ExperimentLab columns.
+    """
+    if not requirement.column_aliases:
+        return df
+
+    normalized_to_original = {
+        _normalize_column_name(str(column)): column
+        for column in df.columns
+    }
+    renamed_columns: Dict[str, str] = {}
+
+    for canonical_column, aliases in requirement.column_aliases.items():
+        if canonical_column in df.columns:
+            continue
+
+        candidates = [canonical_column, *aliases]
+        for candidate in candidates:
+            original_column = normalized_to_original.get(
+                _normalize_column_name(candidate)
+            )
+            if original_column is not None:
+                renamed_columns[str(original_column)] = canonical_column
+                break
+
+    if not renamed_columns:
+        return df
+
+    return df.rename(columns=renamed_columns)
 
 
 def validate_upload(
@@ -90,6 +136,7 @@ def validate_upload(
     """
     errors = []
     warnings = []
+    df = apply_column_aliases(df, requirement)
 
     # Check required columns
     missing = [c for c in requirement.required_cols if c not in df.columns]
@@ -147,6 +194,7 @@ def load_and_validate(
     except Exception as e:
         return None, [f"Could not read CSV: {str(e)}"], []
 
+    df = apply_column_aliases(df, requirement)
     is_valid, errors, warnings = validate_upload(df, requirement)
 
     if is_valid:
