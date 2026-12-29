@@ -9,7 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.10+-blue?logo=python" alt="Python">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
-  <img src="https://img.shields.io/badge/tests-147%20passing-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-158%20passing-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/dashboard-Streamlit-FF4B4B?logo=streamlit" alt="Streamlit">
 </p>
 
@@ -77,11 +77,30 @@ pytest tests/ -v
 | Feature | Description |
 |---------|-------------|
 | **Frequentist A/B** | Two-proportion z-test, Welch's t-test, CUPED variance reduction |
+| **Multiple variants** | Welch's one-way ANOVA with Games–Howell or adjusted pairwise Welch tests |
 | **Bayesian A/B** | Beta-Binomial & Normal conjugate models, ROPE, expected loss |
 | **Diff-in-Differences** | 2×2 DiD with parallel trends test and event study |
 | **Synthetic Control** | Abadie (2010) method with placebo tests and RMSPE validation |
 | **Sentiment Analysis** | VADER-based pre/post sentiment shift with word frequency analysis |
 | **Privacy Audit** | k-anonymity checks, Laplace/Gaussian DP noise, utility-privacy tradeoff |
+
+### Comparing several independent variants
+
+```python
+from src.analysis.multivariant import welch_anova
+
+groups = {"first": [2, 4, 6, 8], "second": [2, 3, 5], "third": [8, 11, 12, 14, 21]}
+result = welch_anova(groups)
+print(result.p_value)  # omnibus test of equal means
+for pair in result.comparisons:
+    print(pair.first, pair.second, pair.difference, pair.p_value)
+```
+
+Each group needs at least two finite observations and positive variance.
+Differences are first minus second. The pairwise p-values already account
+for multiple comparisons: the default is Games–Howell. Use
+`posthoc="holm"` or `posthoc="bonferroni"` to adjust pairwise Welch t-tests
+instead.
 
 ## Architecture
 
@@ -99,6 +118,7 @@ experimentlab/
 │   │   ├── power.py          # Sample size, MDE, power analysis
 │   │   └── geo_allocator.py  # Market allocation with balance checking
 │   ├── analysis/
+│   │   ├── multivariant.py   # Welch ANOVA and pairwise comparisons
 │   │   ├── frequentist.py    # z-test, t-test, CUPED, SRM
 │   │   ├── bayesian.py       # Beta-Binomial, Normal-Normal, ROPE, expected loss
 │   │   ├── sequential.py     # Group sequential testing (OBF, Pocock)
@@ -112,7 +132,7 @@ experimentlab/
 │   │   └── builder.py        # Metric validation framework
 │   └── utils/
 │       └── logging.py        # Structured logging
-├── tests/                    # 147 tests across 11 test files
+├── tests/                    # 158 tests across 12 test files
 ├── requirements.txt
 └── setup.py
 ```
@@ -147,7 +167,7 @@ The Streamlit dashboard has **10 interactive tabs**:
 ## Testing
 
 ```bash
-# Run all 147 tests
+# Run all tests
 pytest tests/ -v
 
 # With coverage
